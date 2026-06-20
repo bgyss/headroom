@@ -1,0 +1,97 @@
+[tools]
+node = "22"
+python = "3.12"
+rust = "1.95.0"
+uv = "0.11.19"
+
+[tasks.setup]
+description = "Install Python development dependencies"
+run = "uv sync --extra dev"
+
+[tasks.setup-proxy]
+description = "Install dev dependencies plus proxy and relevance extras"
+run = "uv sync --extra dev --extra proxy --extra relevance"
+
+[tasks.test]
+description = "Run the Python test suite"
+run = "uv run pytest"
+
+[tasks.test-quick]
+description = "Run the Python test suite with quiet pytest output"
+run = "uv run pytest -q"
+
+[tasks.lint-python]
+description = "Lint Python with Ruff"
+run = "uv run ruff check ."
+
+[tasks.format-python]
+description = "Format Python with Ruff"
+run = "uv run ruff format ."
+
+[tasks.format-python-check]
+description = "Check Python formatting with Ruff"
+run = "uv run ruff format --check ."
+
+[tasks.typecheck]
+description = "Type-check Python with mypy"
+run = "uv run mypy headroom"
+
+[tasks.test-rust]
+description = "Run Rust workspace tests"
+run = "make test"
+
+[tasks.lint-rust]
+description = "Run Rust clippy gate"
+run = "make lint"
+
+[tasks.format-rust]
+description = "Format Rust code"
+run = "make fmt"
+
+[tasks.format-rust-check]
+description = "Check Rust formatting"
+run = "make fmt-check"
+
+[tasks.build-wheel]
+description = "Build the Python wheel with maturin"
+run = "make build-wheel"
+
+[tasks.build-proxy]
+description = "Build the native Rust proxy binary"
+run = "make build-proxy"
+
+[tasks.install-git-hooks]
+description = "Install repo git hooks"
+run = "make install-git-hooks"
+
+[tasks.ci-precheck]
+description = "Run the repo pre-push gates"
+run = "make ci-precheck"
+
+[tasks.check-python]
+description = "Run Python lint, format, type, and test gates"
+depends = [
+  "lint-python",
+  "format-python-check",
+  "typecheck",
+  "test",
+]
+
+[tasks.check-rust]
+description = "Run Rust format, lint, and test gates"
+depends = [
+  "format-rust-check",
+  "lint-rust",
+  "test-rust",
+]
+
+[tasks.check]
+description = "Run the main local validation gates"
+depends = [
+  "check-python",
+  "check-rust",
+]
+
+[tasks.nix-check]
+description = "Evaluate the Nix flake"
+run = "nix flake check path:."

@@ -398,6 +398,14 @@ git clone https://github.com/chopratejas/headroom.git && cd headroom
 uv sync --extra dev && uv run pytest
 ```
 
+Nix users can instead enter the repo shell and use the shared mise tasks:
+
+```bash
+nix develop
+mise run setup
+mise run test
+```
+
 Devcontainers in `.devcontainer/` (default + `memory-stack` with Qdrant & Neo4j). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Community
