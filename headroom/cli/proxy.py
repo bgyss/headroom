@@ -843,6 +843,13 @@ def proxy(
         ccr_inject_tool=not no_ccr_inject_tool,
         ccr_inject_marker=not no_ccr_marker,
         ccr_proactive_expansion=not no_ccr_proactive_expansion,
+        policy_enabled=_get_env_bool("HEADROOM_POLICY_ENABLED", False),
+        policy_events_enabled=_get_env_bool("HEADROOM_POLICY_EVENTS_ENABLED", False),
+        policy_dir=os.environ.get("HEADROOM_POLICY_DIR") or None,
+        policy_mode=os.environ.get("HEADROOM_POLICY_MODE", "shadow"),
+        policy_active_ccr_preexpand=_get_env_bool(
+            "HEADROOM_POLICY_ACTIVE_CCR_PREEXPAND", False
+        ),
         # Flatten repeat-flag tuple AND any comma-separated values inside it.
         # `--proxy-extension a,b --proxy-extension c` and `HEADROOM_PROXY_EXTENSIONS=a,b,c`
         # both yield ["a", "b", "c"]. None when nothing was supplied.

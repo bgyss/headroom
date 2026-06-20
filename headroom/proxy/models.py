@@ -146,6 +146,13 @@ class ProxyConfig:
     ccr_proactive_expansion: bool = True
     ccr_max_proactive_expansions: int = 2
 
+    # Local policy control plane. Defaults are off to preserve behavior.
+    policy_enabled: bool = False
+    policy_events_enabled: bool = False
+    policy_dir: str | None = None
+    policy_mode: str = "shadow"
+    policy_active_ccr_preexpand: bool = False
+
     # Code-aware compression (disabled by default — use code graph tools instead)
     code_aware_enabled: bool = False
 

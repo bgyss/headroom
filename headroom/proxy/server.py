@@ -849,6 +849,17 @@ class HeadroomProxy(
             else None
         )
 
+        from headroom.policy.runtime import PolicyRuntime
+        from headroom.policy.store import PolicyEventStore
+
+        self.policy_runtime = PolicyRuntime(
+            enabled=config.policy_enabled,
+            mode=config.policy_mode,
+            policy_dir=config.policy_dir,
+            active_ccr_preexpand=config.policy_active_ccr_preexpand,
+            event_store=PolicyEventStore(enabled=config.policy_events_enabled),
+        )
+
         # Turn counter for context tracking
         self._turn_counter = 0
 

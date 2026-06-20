@@ -1418,7 +1418,55 @@ class AnthropicHandlerMixin:
                         workspace_key=ccr_workspace_key,
                     )
                     if recommendations:
-                        expansions = self.ccr_context_tracker.execute_expansions(recommendations)
+                        policy_decision = None
+                        policy_should_execute = True
+                        if getattr(self, "policy_runtime", None) and self.policy_runtime.enabled:
+                            from headroom.cache.compression_store import get_compression_store
+                            from headroom.policy.features import CCRFeatureInput
+
+                            first_rec = recommendations[0]
+                            metadata = get_compression_store().get_metadata(first_rec.hash_key) or {}
+                            original_tokens_meta = metadata.get("original_tokens", 0) or 0
+                            compressed_tokens_meta = metadata.get("compressed_tokens", 0) or 0
+                            policy_decision = self.policy_runtime.evaluate_ccr_retrieval(
+                                CCRFeatureInput(
+                                    workspace_key=ccr_workspace_key,
+                                    provider="anthropic",
+                                    model_family=str(model).split("-", 1)[0],
+                                    client=client_type,
+                                    route="/v1/messages",
+                                    latest_user_text=user_query,
+                                    system_tools=tools,
+                                    tool_name=metadata.get("tool_name"),
+                                    tool_output=metadata.get("compressed_content", ""),
+                                    content_type="text",
+                                    original_tokens=int(original_tokens_meta),
+                                    compressed_tokens=int(compressed_tokens_meta),
+                                    original_item_count=metadata.get("original_item_count", 0),
+                                    compressed_item_count=metadata.get("compressed_item_count", 0),
+                                    ccr_hash=first_rec.hash_key,
+                                    ccr_created_at=metadata.get("created_at"),
+                                    ccr_sample=metadata.get("compressed_content", "")[:1000],
+                                ),
+                                turn_id=request_id,
+                                recommendations=recommendations,
+                            )
+                            policy_should_execute = self.policy_runtime.should_act_on_ccr(
+                                policy_decision,
+                                workspace_key=ccr_workspace_key,
+                                streaming=bool(body.get("stream", False)),
+                            ) and not is_cache_mode(self.config.mode)
+
+                        if not policy_should_execute:
+                            logger.info(
+                                f"[{request_id}] Policy: CCR pre-expansion shadow/no-op "
+                                f"(decision={policy_decision})"
+                            )
+                            expansions = []
+                        else:
+                            expansions = self.ccr_context_tracker.execute_expansions(
+                                recommendations
+                            )
                         if expansions:
                             # Add expanded context to the system message or as additional context.
                             # Pass workspace_label so the injected block declares its provenance
@@ -1444,6 +1492,21 @@ class AnthropicHandlerMixin:
                                         frozen_message_count=frozen_message_count,
                                     )
                                 )
+                                if policy_decision is not None:
+                                    from headroom.policy.events import PolicyShadowDecisionEvent
+
+                                    self.policy_runtime.event_store.insert_shadow_decision(
+                                        PolicyShadowDecisionEvent(
+                                            turn_id=request_id,
+                                            policy_version=policy_decision.policy_version,
+                                            decision_type=policy_decision.decision_type,
+                                            action=policy_decision.action,
+                                            confidence=policy_decision.confidence,
+                                            would_act=policy_decision.would_act,
+                                            acted=True,
+                                            reason="active CCR pre-expansion injected",
+                                        )
+                                    )
 
             # Traffic Learner: Extract patterns from inbound tool results
             if self.traffic_learner:
@@ -2133,6 +2196,13 @@ class AnthropicHandlerMixin:
                         and response.status_code == 200
                         and self.ccr_response_handler.has_ccr_tool_calls(resp_json, "anthropic")
                     ):
+                        if getattr(self, "policy_runtime", None):
+                            self.policy_runtime.record_ccr_label(
+                                turn_id=request_id,
+                                retrieved=True,
+                                retrieval_type="server_side",
+                                retrieval_count=1,
+                            )
                         logger.info(
                             f"[{request_id}] CCR: Detected retrieval tool call, handling..."
                         )
