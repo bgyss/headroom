@@ -25,6 +25,24 @@ Python targets 3.10+ and uses Ruff with 100-character lines, double quotes, spac
 
 Python tests use pytest. Name files `test_*.py` and test functions `test_*`. Prefer focused regression tests for bug fixes and edge cases for transforms, proxy behavior, and provider integrations. Mark slow, live, or real-provider tests with existing pytest markers. New behavior should keep or improve coverage; use `uv run pytest --cov=headroom` locally.
 
+## Durable Feedback Loops
+
+For policy-control-plane work, improve the project through evidence-backed feedback loops, not recursive self-modification. Treat shadow decisions, labels, evaluation reports, failing tests, and repeated implementation mistakes as the learning substrate.
+
+- Keep default behavior unchanged unless a documented opt-in flag enables it.
+- Run new policy behavior in shadow mode first and preserve request bytes until tests prove active mode is safe.
+- Do not mutate policy state mid-request, do not mutate request-time compression decisions from TOIN directly, and do not broaden active policy behavior silently.
+- When the same mistake or ambiguity appears twice, write a short retrospective and propose the smallest durable update in the right layer:
+  - `AGENTS.md` for always-on repository conventions.
+  - `.agents/skills/headroom-policy-control-plane/SKILL.md` for repeatable workflow steps, if that skill exists or is being added.
+  - `wiki/local-policy-control-plane.md` or adjacent docs for product and design explanation.
+  - tests, fixtures, or metrics for behavior that must not regress.
+- Do not update durable guidance from one-off uncertainty. Require observed evidence, repeated failure, or a clear missing safety gate.
+- Use hooks only for mechanical enforcement, such as path-privacy scans, required tests for active policy mode, or artifact shape validation. Do not encode fuzzy reasoning in hooks.
+- Add scheduled automations only after the manual shadow/evaluation workflow is stable and the automation prompt has been tested manually.
+
+End implementation runs that touch policy behavior with a brief retrospective: what surprised you, what failed or was ambiguous, what instruction would have prevented wasted work, whether durable guidance changed or should change, and what evidence supports that recommendation.
+
 ## Commit & Pull Request Guidelines
 
 Commits follow conventional commits, enforced by commitlint. Valid types include `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `parity`, and `revert`; examples: `fix(proxy): preserve cache-control headers` or `docs(cli): clarify install flow`.
