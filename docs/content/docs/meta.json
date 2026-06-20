@@ -18,6 +18,7 @@
     "---Cache & Context---",
     "cache-optimization",
     "context-management",
+    "local-policy-control-plane",
     "---Memory---",
     "memory",
     "shared-context",

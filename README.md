@@ -375,7 +375,8 @@ Running with compression disabled (pure gateway) requires neither asset.
 | [MCP tools](https://headroom-docs.vercel.app/docs/mcp)                        | [CCR — reversible compression](https://headroom-docs.vercel.app/docs/ccr)          |
 | [Memory](https://headroom-docs.vercel.app/docs/memory)                        | [Cache optimization](https://headroom-docs.vercel.app/docs/cache-optimization)     |
 | [Failure learning](https://headroom-docs.vercel.app/docs/failure-learning)    | [Benchmarks](https://headroom-docs.vercel.app/docs/benchmarks)                    |
-| [Configuration](https://headroom-docs.vercel.app/docs/configuration)          | [Limitations](https://headroom-docs.vercel.app/docs/limitations)                  |
+| [Configuration](https://headroom-docs.vercel.app/docs/configuration)          | [Local policy control plane](https://headroom-docs.vercel.app/docs/local-policy-control-plane) |
+| [Limitations](https://headroom-docs.vercel.app/docs/limitations)              |                                                                                    |
 
 ## Compared to
 

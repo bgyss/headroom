@@ -1,0 +1,228 @@
+---
+title: Local Policy Control Plane
+description: Opt-in local policy scoring for CCR retrieval prediction, shadow decisions, and strictly gated active CCR pre-expansion.
+---
+
+Headroom's local policy control plane is an opt-in layer for deterministic
+control-plane decisions. It is not a local assistant and it does not generate
+general answers. The first active target is CCR retrieval prediction: deciding
+whether a turn is likely to need a bounded CCR search-slice pre-expansion.
+
+<Callout type="warning" title="Default behavior is unchanged">
+  Nothing in the policy control plane runs unless explicit policy flags are
+  enabled. Loading, scoring, logging, training, and retrieval failures fail open
+  to existing Headroom behavior.
+</Callout>
+
+## What the policy layer can decide
+
+The policy layer answers narrow operational questions:
+
+- Will this request likely need CCR retrieval?
+- Should Headroom pre-expand a bounded CCR slice?
+- Which canonical cache key would a future response cache use?
+- Which normalized/materialized tool-output view could be reused later?
+- Does a tool result match a deterministic routine-turn class?
+
+It does not write local final answers, mutate policy state mid-request, or use
+TOIN to rewrite request-time compression decisions.
+
+## Main components
+
+| Component | Purpose |
+|-----------|---------|
+| Policy event store | Local SQLite rows for turns, tool outputs, labels, and shadow decisions. |
+| CCR features | Deterministic request, tool, compression, CCR, and lexical-overlap features. |
+| Artifact loader | Validates JSON policy artifacts from `HEADROOM_POLICY_DIR`. |
+| Scorer | Computes deterministic logistic-regression-style probabilities. |
+| Runtime gates | Keeps shadow mode non-mutating and active mode narrowly gated. |
+| Trainer CLI | Emits an initial deterministic baseline artifact. |
+| Skeleton interfaces | Canonical cache keys, materialized views, and routine-turn classes. |
+
+## Flags
+
+| Environment variable | Default | Description |
+|----------------------|---------|-------------|
+| `HEADROOM_POLICY_ENABLED` | off | Load policy artifacts and score decisions. |
+| `HEADROOM_POLICY_EVENTS_ENABLED` | off | Write local policy event rows. |
+| `HEADROOM_POLICY_EVENTS_DB` | unset | Optional SQLite path. When unset, uses Headroom workspace state under `policy/events.db`. |
+| `HEADROOM_POLICY_DIR` | unset | Directory containing policy artifact JSON files. |
+| `HEADROOM_POLICY_MODE` | `shadow` | `shadow` or `active`; invalid values fall back to `shadow`. |
+| `HEADROOM_POLICY_ACTIVE_CCR_PREEXPAND` | off | Required before active policy CCR pre-expansion can mutate the live user tail. |
+| `HEADROOM_POLICY_CCR_MAX_CHARS` | `6000` | Cap for bounded active CCR snippets. Values are clamped. |
+
+## Event store
+
+The event store is local SQLite and best-effort. It has four tables:
+
+- `policy_turns`: request scope and shape, provider/client/route, model family,
+  hashes, optional usage and latency counters.
+- `policy_tool_outputs`: tool output hash, schema hash, content type,
+  compression metadata, CCR hash, and item counts.
+- `policy_labels`: later labels such as whether `headroom_retrieve` happened.
+- `policy_shadow_decisions`: policy version, action, confidence, would-act,
+  acted state, reason, and metadata JSON.
+
+Raw request text is not stored by default. The store uses deterministic hashes
+and short redacted snippets. Secret-like values, authorization values, and
+common API-key patterns are redacted.
+
+## Artifact format
+
+Artifacts are JSON files loaded from `HEADROOM_POLICY_DIR`:
+
+```json
+{
+  "policy_version": "dev-001",
+  "target": "ccr_retrieval",
+  "model_type": "logistic_regression",
+  "threshold": 0.93,
+  "features": ["bias", "query_overlap", "compression_ratio"],
+  "weights": {
+    "bias": -3.0,
+    "query_overlap": 4.2,
+    "compression_ratio": 1.1
+  },
+  "mode": "shadow",
+  "action": "pre_expand_ccr"
+}
+```
+
+Validation requires a policy version, supported target, supported model type,
+threshold between `0` and `1`, feature weights for every listed feature, and a
+mode of `shadow` or `active`. Malformed artifacts are skipped during directory
+loading.
+
+## Shadow mode
+
+Enable shadow scoring and event logging:
+
+```bash
+HEADROOM_POLICY_ENABLED=1 \
+HEADROOM_POLICY_EVENTS_ENABLED=1 \
+HEADROOM_POLICY_DIR=./policy-artifacts \
+HEADROOM_POLICY_MODE=shadow \
+headroom proxy
+```
+
+In shadow mode, Headroom:
+
+1. lets the existing CCR context tracker produce recommendations;
+2. extracts deterministic CCR retrieval features;
+3. scores the loaded artifact;
+4. writes a `policy_shadow_decisions` row;
+5. does not add policy-driven context to the outbound request.
+
+Use shadow rows and labels to evaluate false positives and false negatives
+before enabling active mode.
+
+## Training
+
+Emit the current baseline artifact:
+
+```bash
+headroom policy train \
+  --events ./policy-events.db \
+  --target ccr_retrieval \
+  --output ./policy-artifacts/ccr-baseline.json \
+  --baseline
+```
+
+The first implementation emits a deterministic baseline artifact. When
+`scikit-learn` is unavailable and `--baseline` is omitted, the command prints a
+clear message and still emits the baseline. A future fitted trainer should split
+by time and report precision, recall, false positives, false negatives, and a
+suggested threshold.
+
+## Active CCR pre-expansion
+
+Active mode requires both `HEADROOM_POLICY_MODE=active` and
+`HEADROOM_POLICY_ACTIVE_CCR_PREEXPAND=1`:
+
+```bash
+HEADROOM_POLICY_ENABLED=1 \
+HEADROOM_POLICY_EVENTS_ENABLED=1 \
+HEADROOM_POLICY_DIR=./policy-artifacts \
+HEADROOM_POLICY_MODE=active \
+HEADROOM_POLICY_ACTIVE_CCR_PREEXPAND=1 \
+headroom proxy
+```
+
+The active CCR path only runs when all gates pass:
+
+- decision action is `pre_expand_ccr`
+- confidence meets the artifact threshold
+- workspace key is resolved
+- request is non-streaming
+- proxy mode is not cache mode
+- query and CCR sample do not contain blocked secret/auth/payment/destructive
+  markers
+- CCR retrieval/search succeeds
+
+When every gate passes, Headroom appends the bounded CCR slice only to the
+latest non-frozen user turn. It does not mutate the system prompt or frozen
+cache prefix.
+
+## Skeleton interfaces
+
+The initial control plane includes interfaces for future policy surfaces:
+
+- Canonical response cache keys include model family, normalized tools hash,
+  workspace key, `policy_version`, normalized user intent, normalized tool
+  output shape, and memory policy version.
+- Materialized tool-result views define typed projections keyed by tool output
+  hash, tool name, workspace key, schema hash, and source fingerprint.
+- Routine-turn classification can identify deterministic classes such as
+  passing test output, empty successful command output, file-not-found recovery,
+  and memory-save acknowledgements.
+
+These are shadow/skeleton interfaces only. They do not serve cached responses or
+local final answers in this implementation.
+
+## Test coverage
+
+Policy tests live in `tests/test_policy/`:
+
+| Test file | Coverage |
+|-----------|----------|
+| `test_events_store.py` | schema initialization, insert/read, redaction, stable hashes, disabled-store fail-open behavior |
+| `test_features.py` | deterministic CCR feature values and lexical overlap |
+| `test_artifact_scorer.py` | artifact validation, malformed artifact skipping, scoring, thresholding |
+| `test_cli.py` | `headroom policy train` baseline artifact emission |
+| `test_runtime_and_skeletons.py` | shadow no-act behavior, active gates, blocked context, canonical keys, materialized views, routine classifier |
+
+Run the focused regression slice:
+
+```bash
+python -m pytest \
+  tests/test_policy \
+  tests/test_ccr_response_handler.py \
+  tests/test_ccr_response_handler_extra.py \
+  tests/test_token_headroom_mode.py \
+  -q
+```
+
+## Troubleshooting
+
+If no decisions are logged, confirm both `HEADROOM_POLICY_ENABLED=1` and
+`HEADROOM_POLICY_EVENTS_ENABLED=1`, then confirm `HEADROOM_POLICY_DIR` contains
+a valid JSON artifact.
+
+If an artifact scores but never acts, inspect `policy_shadow_decisions`:
+runtime mode may be `shadow`, active CCR pre-expansion may be disabled,
+confidence may be below threshold, workspace scope may be unresolved, the
+request may be streaming, cache mode may be active, or blocked context markers
+may have suppressed `would_act`.
+
+If the event database is absent, remember that it is created lazily on the
+first enabled write.
+
+## Limitations
+
+- Only CCR retrieval prediction is wired into the proxy.
+- Active behavior is currently scoped to Anthropic non-streaming proactive CCR
+  expansion.
+- The trainer is a baseline emitter until fitted training lands.
+- Canonical cache, materialized views, and routine responses are shadow-only.
+- Labels are still sparse; evaluate shadow data before broadening active
+  behavior.

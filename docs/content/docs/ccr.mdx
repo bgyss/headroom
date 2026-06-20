@@ -178,6 +178,13 @@ Check the effective setting at `/v1/retrieve/stats` under
 
 > **Retired:** The "Message-level CCR via IntelligentContext" feature (where `IntelligentContext` would store dropped messages in CCR with a retrieval marker) was part of the `IntelligentContextConfig` API that was removed in 0.9.x. Context management is now handled automatically by the pipeline without a separate configurable IntelligentContext stage. Tool-output CCR via SmartCrusher and ContentRouter remains fully supported.
 
+## Local policy pre-expansion
+
+Headroom can also score CCR retrieval prediction in shadow mode and, when
+strictly opted in, pre-expand a bounded CCR search slice before the upstream
+model asks for it. See [Local Policy Control Plane](/docs/local-policy-control-plane)
+for the flags, artifact format, safety gates, and tests.
+
 ## CCR-enabled components
 
 | Component | What it compresses | CCR integration |
