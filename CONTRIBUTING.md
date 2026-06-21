@@ -88,6 +88,21 @@ A human maintainer reviews every dep change. PRs that add or bump a package must
 
 ## Development setup
 
+Recommended Nix + mise flow:
+
+```bash
+nix develop
+mise run setup
+mise run test
+```
+
+The Nix shell provides Python 3.12, Rust 1.95.0 with `rustfmt` and `clippy`,
+Node 22, `uv`, `maturin`, `mise`, and the native build tools used by the Rust
+extension. `mise.toml` also pins the same core tool versions for developers who
+use mise directly.
+
+Manual setup without Nix:
+
 ```bash
 git clone https://github.com/chopratejas/headroom.git
 cd headroom
